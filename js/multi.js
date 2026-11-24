@@ -31,7 +31,7 @@ const Multi = {
   sample(w, n) {
     const out = [];
     for (let k = 0; k < n * 3 && out.length < n; k++) {
-      const les = U.rnd(w.lessons);
+      const les = U.rnd(w.lessons.filter(l => Level.of(l) >= 3));   // темы «легко» и выключенные взрослым — без «выбери все верные»
       try { const t = les.make(les.bank[Math.floor(Math.random() * les.bank.length)]); if (t) out.push(t); } catch (e) { /* пропускаем */ }
     }
     return out;

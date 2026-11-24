@@ -36,7 +36,7 @@ function defaults() {
     weekly: { week: '', ids: [], prog: {}, done: {}, bonus: false, days: [] },
     counters: { lessons: 0, correct: 0, wrong: 0, perfect: 0, fixed: 0, bought: 0, fed: 0, weeklyAll: 0, polyDays: 0, play: 0, riddles: 0, piggy: 0 },
     records: { balloons: 0, memory: 0 },
-    settings: { sound: true, tts: true, petVoice: true, dailyLimit: 700, breakMin: 20, openAll: false, sleepFrom: 21, piggyShare: 50, autoBackup: true },
+    settings: { sound: true, tts: true, petVoice: true, dailyLimit: 700, breakMin: 20, openAll: false, sleepFrom: 21, piggyShare: 50, autoBackup: true, lv: {} },
     parent: {
       pin: null, requests: [], coinLog: [],
       prizes: [{ id: 'p1', name: 'Выбрать десерт на ужин', price: 1000 }, { id: 'p2', name: '30 минут мультиков', price: 1500 }, { id: 'p3', name: 'Поход в кино', price: 6000 }],
@@ -142,13 +142,17 @@ const streakNow = () => {
   return (S.streak.last === U.dayKey() || S.streak.last === y) ? S.streak.count : 0;
 };
 const prevWorld = w => w.wi > 0 ? w.subject.worlds[w.wi - 1] : null;
-const worldOpen = w => w.wi === 0 || S.settings.openAll || !!S.bosses[prevWorld(w).id];
+/* мир открыт: первый, «открыть всё», побеждён прошлый босс или все темы прошлого мира выключены взрослым */
+const worldOpen = w => w.wi === 0 || S.settings.openAll || !!S.bosses[prevWorld(w).id] || (Level.worldOff(prevWorld(w)) && worldOpen(prevWorld(w)));
+/* предыдущая включённая тема того же мира (выключенные взрослым пропускаются) */
+const prevOnLesson = les => les.world.lessons.slice(0, les.li).filter(Level.on).pop() || null;
 function lessonOpen(les) {
-  if (!worldOpen(les.world)) return false;
-  if (S.settings.openAll || les.li === 0) return true;
-  return (S.stars[les.world.lessons[les.li - 1].id] || 0) >= 1;
+  if (!Level.on(les) || !worldOpen(les.world)) return false;
+  const prev = prevOnLesson(les);
+  if (S.settings.openAll || !prev) return true;
+  return (S.stars[prev.id] || 0) >= 1;
 }
-const bossReady = w => worldOpen(w) && w.lessons.every(l => (S.stars[l.id] || 0) >= 2);
+const bossReady = w => worldOpen(w) && !Level.worldOff(w) && Level.lessons(w).every(l => (S.stars[l.id] || 0) >= 2);
 const fmt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
 /* ---------- Свежесть темы: мягкая защита от повторов ради монет ----------
@@ -183,8 +187,8 @@ function recommendLesson(subj = curSubj(), except = null) {
 }
 /* Ошибки «созревают» к следующему дню — так лучше запоминается и нельзя ошибаться нарочно ради монет */
 const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
-const readyMistakes = subj => S.mistakes.filter(m => LESSONS[m.l] && LESSONS[m.l].subject === subj && m.t < dayStart());
-const subjMistakes = subj => S.mistakes.filter(m => LESSONS[m.l] && LESSONS[m.l].subject === subj);
+const readyMistakes = subj => S.mistakes.filter(m => LESSONS[m.l] && LESSONS[m.l].subject === subj && Level.on(LESSONS[m.l]) && m.t < dayStart());
+const subjMistakes = subj => S.mistakes.filter(m => LESSONS[m.l] && LESSONS[m.l].subject === subj && Level.on(LESSONS[m.l]));
 
 /* ---------- Время: смена дня, голод питомца, неделя ---------- */
 function tick() {
@@ -535,20 +539,20 @@ function renderMap() {
     let nodes = '';
     let currentSet = false;
     w.lessons.forEach((les, i) => {
-      const st = S.stars[les.id] || 0, op = lessonOpen(les);
-      let cls = op ? (st ? 'done' : 'open') : 'locked';
+      const st = S.stars[les.id] || 0, op = lessonOpen(les), off = !Level.on(les);
+      let cls = off ? 'locked off' : op ? (st ? 'done' : 'open') : 'locked';
       if (op && !st && !currentSet) { cls += ' current'; currentSet = true; }
       const rk = op && st >= 2 ? lessonReward(les.id).kind : '';
       const badge = rk === 'review' ? '<em class="nb review" title="Пора повторить">🔁</em>' : rk === 'tired' ? '<em class="nb tired" title="Тема отдыхает до завтра">💤</em>' : '';
       nodes += `<div class="nw" style="left:${pts[i][0]}%;top:${pts[i][1]}px">
-        <button class="node ${cls}" data-act="lesson" data-arg="${les.id}" aria-label="${les.title}">${op ? les.icon : '🔒'}${badge}</button>
+        <button class="node ${cls}" data-act="lesson" data-arg="${les.id}" aria-label="${les.title}">${off ? '💤' : op ? les.icon : '🔒'}${badge}</button>
         <div class="nstars">${[1, 2, 3].map(k => `<i class="${k <= st ? 'on' : ''}">★</i>`).join('')}</div>
         <div class="ntitle">${les.title}<span class="gr">${les.grade} кл</span></div></div>`;
     });
-    const bp = pts[n - 1], won = !!S.bosses[w.id], ready = bossReady(w);
+    const bp = pts[n - 1], won = !!S.bosses[w.id], ready = bossReady(w), wOff = Level.worldOff(w);
     nodes += `<div class="nw boss" style="left:${bp[0]}%;top:${bp[1]}px">
       <button class="node bossn ${won ? 'won' : ready ? 'ready' : 'locked'}" data-act="boss" data-arg="${w.id}" aria-label="Босс ${w.boss.name}">${w.boss.emoji}${won ? '<em>✓</em>' : !ready ? '<em>🔒</em>' : ''}</button>
-      <div class="ntitle bt">${won ? 'Побеждён!' : 'Босс: ' + w.boss.name}</div></div>`;
+      <div class="ntitle bt">${won ? 'Побеждён!' : wOff ? 'Темы мира выключены' : 'Босс: ' + w.boss.name}</div></div>`;
     h += `<section class="world ${open ? '' : 'wlocked'}" style="--c1:${w.c1};--c2:${w.c2}">
       <div class="whead"><span class="wemoji">${w.emoji}</span><div><small>Мир ${wi + 1}</small><h3>${w.name}</h3></div><span class="wstars">⭐ ${got}/${max}</span></div>
       ${open ? '' : `<div class="wlock">🔒 Победи босса «${prevWorld(w).boss.name}», чтобы открыть этот мир</div>`}
@@ -571,8 +575,12 @@ function rewardNote(r, subj, exceptId) {
 
 function openLessonSheet(id) {
   const les = LESSONS[id];
+  if (!Level.on(les)) {
+    modal({ html: `<div class="m-icon">💤</div><h2>Тема отдыхает</h2><p>Взрослые пока выключили тему «${les.title}». Её можно будет пройти позже.</p>` });
+    return;
+  }
   if (!lessonOpen(les)) {
-    const prev = les.li > 0 ? les.world.lessons[les.li - 1] : null;
+    const prev = prevOnLesson(les);
     modal({ html: `<div class="m-icon">🔒</div><h2>Тема закрыта</h2><p>${!worldOpen(les.world) ? `Сначала победи босса «${prevWorld(les.world).boss.name}».` : `Получи хотя бы 1 звезду в теме «${prev.title}».`}</p>` });
     return;
   }
@@ -603,7 +611,8 @@ function openBossSheet(wid) {
   const w = WORLD_BY_ID[wid], wi = w.wi;
   if (!worldOpen(w)) { modal({ html: `<div class="m-icon">🔒</div><h2>Мир закрыт</h2><p>Сначала победи босса «${prevWorld(w).boss.name}».</p>` }); return; }
   const won = !!S.bosses[wid], ready = bossReady(w), br = bossReward(w);
-  const need = w.lessons.filter(l => (S.stars[l.id] || 0) < 2);
+  if (Level.worldOff(w)) { modal({ html: `<div class="m-icon">💤</div><h2>Босс отдыхает</h2><p>Все темы этого мира взрослые пока выключили.</p>` }); return; }
+  const need = Level.lessons(w).filter(l => (S.stars[l.id] || 0) < 2);
   modal({
     cls: 'sheet',
     html: `<div class="boss-intro"><div class="boss-face">${w.boss.emoji}</div><h2>${w.boss.name}</h2><p>${w.boss.story}</p>
@@ -620,7 +629,7 @@ function openBossSheet(wid) {
 function makeTask(lid, i) {
   const les = LESSONS[lid];
   try {
-    const t = EnFun.transform(MathFun.transform(RuFun.transform(les.make(les.bank[i]), les, i), les, i), les, i);   // часть заданий — игровые (русский, математика, английский)
+    const t = Level.apply(EnFun.transform(MathFun.transform(RuFun.transform(Level.base(les, i), les, i), les, i), les, i), les);   // часть заданий — игровые; уровень темы — level.js
     t.lid = lid; t.idx = i;
     return t;
   } catch (e) { console.error('Ошибка генерации', lid, i, e); return null; }
@@ -629,16 +638,32 @@ function buildLessonTasks(lid) {
   const les = LESSONS[lid];
   const mist = S.mistakes.filter(m => m.l === lid && m.i < les.bank.length).sort((a, b) => b.n - a.n).slice(0, 2);
   const used = new Set(mist.map(m => m.i));
-  const rest = U.shuffle(les.bank.map((_, i) => i).filter(i => !used.has(i)));
+  const idx = Level.bankIdx(les);
+  /* уровень оставил мало ступеней (математика: 4 лёгких) — ступени повторяем, генератор каждый раз даёт новые числа */
+  const rest = idx.length < les.bank.length ? [0, 1, 2].flatMap(() => U.shuffle(idx)) : U.shuffle(idx.filter(i => !used.has(i)));
   const out = [], labels = new Set();
-  mist.forEach(m => { const t = makeTask(lid, m.i); if (t) { out.push({ t, fromMistake: true }); labels.add(t.label); } });
+  const pre = les.pre && Level.of(les) === 1;      // «первые шаги»: перед заданием — шаг-подготовка (падежи: сначала вопрос)
+  const preOf = i => { const p = les.pre(les.bank[i]); if (p) { p.lid = lid; p.idx = i; p.lv = 1; p.step = true; } return p; };
+  mist.forEach(m => { const t = makeTask(lid, m.i); if (!t) return; if (pre) { const p = preOf(m.i); if (p) out.push({ t: p, pair: m.i, fromMistake: true }); out.push({ t, pair: m.i, fromMistake: true }); } else out.push({ t, fromMistake: true }); labels.add(t.label); });
   for (const i of rest) {
     if (out.length >= LESSON_LEN) break;
     let t = null;
     for (let k = 0; k < 4; k++) { t = makeTask(lid, i); if (t && !labels.has(t.label)) break; }
     if (!t) continue;
     labels.add(t.label);
+    if (pre) {
+      if (out.length + 2 > LESSON_LEN) break;
+      const p = preOf(i);
+      if (p) out.push({ t: p, pair: i });
+      out.push({ t, pair: i });
+      continue;
+    }
     out.push({ t, d: les.ramp ? les.bank[i] : 0 });
+  }
+  if (pre) {      // пары «вопрос → падеж» не разрываем
+    const pairs = [];
+    out.forEach(e => { const last = pairs[pairs.length - 1]; if (last && e.pair !== undefined && last[0].pair === e.pair) last.push(e); else pairs.push([e]); });
+    return U.shuffle(pairs).flat();
   }
   /* В математике задания идут от простых к сложным */
   return les.ramp ? U.shuffle(out).sort((a, b) => (a.d || 0) - (b.d || 0)) : U.shuffle(out);
@@ -673,8 +698,8 @@ function bossTasks(w, n) {
   while (out.length < n) {
     /* примерно каждое пятое задание боя — «выбери все верные» (не два подряд) */
     if (out.length && Math.random() < 0.2 && out[out.length - 1].t.kind !== 'multi') { const m = Multi.make(w); if (m) { out.push({ t: m }); continue; } }
-    const les = U.rnd(w.lessons);
-    const t = makeTask(les.id, Math.floor(Math.random() * les.bank.length));
+    const les = U.rnd(Level.lessons(w));
+    const t = makeTask(les.id, U.rnd(Level.bankIdx(les)));
     if (t && !out.some(x => x.t.label === t.label)) out.push({ t });
   }
   return out;
@@ -687,7 +712,7 @@ function startSession(mode, ref) {
   if (mode === 'lesson') {
     const les = LESSONS[ref];
     world = les.world; subject = les.subject;
-    GEN.boost = (S.stars[ref] || 0) >= 2 ? 1 : 0;      // после 2 звёзд примеры сложнее
+    GEN.boost = Level.boost(les, (S.stars[ref] || 0) >= 2 ? 1 : 0);      // после 2 звёзд примеры сложнее; уровень темы может изменить
     queue = buildLessonTasks(ref);
     factor = lessonReward(ref).f;
   }
@@ -815,10 +840,11 @@ function showTask() {
   else if (t.kind === 'mf') MathFun.bind(t, body);
   else if (t.kind === 'ef') EnFun.bind(t, body);
   else if (t.ui) RuFun.bind(t, body);
+  Level.afterShow(t, body);
   body.classList.remove('enter'); void body.offsetWidth; body.classList.add('enter');
   if (canSay && t.auto) setTimeout(() => { if (L && L.queue[L.pos] === e && !L.answered) Speech.sayEn(t.say); }, 450);
   const foot = $('#lFoot');
-  foot.innerHTML = `${L.mode !== 'boss' && L.mode !== 'trip' ? '<button class="btn hint" data-act="hint">💡 Подсказка</button>' : ''}
+  foot.innerHTML = `${L.mode !== 'boss' && L.mode !== 'trip' && !t.noHint ? '<button class="btn hint" data-act="hint">💡 Подсказка</button>' : ''}
     ${t.kind === 'order' ? '<button class="btn primary" data-act="ordCheck" id="ordCheck" disabled>Проверить</button>' : ''}`;
   $('#fb').className = 'feedback';
   if (L.mode === 'boss') Boss.onTask(e);
@@ -1094,6 +1120,7 @@ function finishLesson() {
     const st = markPlayed(id);
     const acc = Math.round(100 * L.first / N);
     st.plays = (st.plays || 0) + 1; st.last = acc; st.best = Math.max(st.best || 0, acc);
+    st.low = acc < 50 ? (st.low || 0) + 1 : 0;      // два урока подряд < 50 % — во взрослом разделе «⚠️ трудно»
     S.counters.lessons++;
     const perfect = L.wrongs === 0 && L.hints === 0;
     if (perfect && L.fresh) { S.counters.perfect++; weekly('perfect'); Life.remember('perfect', '💯', `Урок без ошибок: «${LESSONS[id].title}»`); }
@@ -1807,10 +1834,12 @@ function parentPanel(tab) {
     document.body.classList.add('no-scroll');
     Back.push(() => { closeParent(); });
   }
-  const tabs = [['stats', '📊 Успехи'], ['prizes', '🎁 Призы'], ['settings', '⚙️ Настройки'], ['backup', '💾 Сохранение']];
+  const tabs = [['stats', '📊 Успехи'], ['topics', '📚 Темы'], ['prizes', '🎁 Призы'], ['settings', '⚙️ Настройки'], ['backup', '💾 Сохранение']];
+  const keepY = P_TAB === tab && $('.p-body', ov) ? $('.p-body', ov).scrollTop : 0;
   ov.innerHTML = `<div class="p-top"><button class="x" data-act="parentClose">✕</button><h2>Для взрослых</h2></div>
     <div class="tabs p-tabs">${tabs.map(([id, nm]) => `<button class="tab ${P_TAB === id ? 'on' : ''}" data-act="pTab" data-arg="${id}"><span>${nm}</span></button>`).join('')}</div>
-    <div class="p-body">${P_TAB === 'stats' ? pStats() : P_TAB === 'prizes' ? pPrizes() : P_TAB === 'settings' ? pSettings() : pBackup()}</div>`;
+    <div class="p-body">${P_TAB === 'stats' ? pStats() : P_TAB === 'topics' ? pTopics() : P_TAB === 'prizes' ? pPrizes() : P_TAB === 'settings' ? pSettings() : pBackup()}</div>`;
+  if (keepY) $('.p-body', ov).scrollTop = keepY;
 }
 function closeParent() {
   const ov = $('#parent'); if (ov) ov.remove();
@@ -1833,13 +1862,27 @@ function pStats() {
     <h3 class="sub">Время занятий (минуты)</h3>
     <div class="chart">${days.map(([d, h]) => { const m = Math.round(h.time / 60000); return `<div class="col"><span class="v">${m || ''}</span><div class="b" style="height:${(m / maxMin) * 100}%"></div><small>${wd[d.getDay()]}</small></div>`; }).join('')}</div>
     <div class="p-subj">${SUBJECTS.map(s => `<div class="card"><b>${s.icon} ${s.name}</b><div class="bar"><div style="width:${100 * subjStars(s) / s.total}%"></div></div><small>⭐ ${subjStars(s)} из ${s.total}</small></div>`).join('')}</div>
-    ${weak.length ? `<h3 class="sub">⚠️ Темы, требующие внимания</h3><div class="weak">${weak.map(id => `<span>${LESSONS[id].subject.icon} ${LESSONS[id].title} — ${S.stats[id].best}%</span>`).join('')}</div>` : ''}
+    ${weak.length ? `<h3 class="sub">⚠️ Темы, требующие внимания</h3><div class="weak">${weak.map(id => `<span>${LESSONS[id].subject.icon} ${LESSONS[id].title} — ${S.stats[id].best}%</span>`).join('')}</div><button class="btn sm" data-act="pTab" data-arg="topics">📚 Изменить уровень сложности тем</button>` : ''}
     <h3 class="sub">Частые ошибки</h3>
     ${mist.length ? `<div class="mist">${mist.map(m => `<div><b>${U.esc(m.label || '')}</b><small>${LESSONS[m.l] ? LESSONS[m.l].subject.icon + ' ' + LESSONS[m.l].title : ''} · ошибок: ${m.n}</small></div>`).join('')}</div>` : '<p class="small">Ошибок пока нет 👍</p>'}
     ${pMul()}
     ${SUBJECTS.map(subj => `<h3 class="sub">${subj.icon} ${subj.name}: все темы</h3>
     ${subj.worlds.map(w => `<div class="p-world"><b>${w.emoji} ${w.name}</b>${S.bosses[w.id] ? ' <span class="tag">босс побеждён</span>' : ''}
       ${w.lessons.map(l => { const s = S.stats[l.id]; return `<div class="p-les"><span>${l.title} <small>${l.grade} кл</small></span><span class="st">${'★'.repeat(S.stars[l.id] || 0)}${'☆'.repeat(3 - (S.stars[l.id] || 0))}</span><small>${s && s.plays ? `${s.best}% · ${s.plays} ${U.plural(s.plays, 'раз', 'раза', 'раз')}` : '—'}</small></div>`; }).join('')}</div>`).join('')}`).join('')}`;
+}
+/* ---------- Уровни сложности тем (level.js) ---------- */
+let P_SUBJ = 'ru';
+function pTopics() {
+  const subj = SUBJ[P_SUBJ] || SUBJECTS[0];
+  const hard = Object.keys(LESSONS).filter(id => Level.hard(id) && Level.of(id) > 1);
+  return `<p class="small">Если тема даётся ребёнку трудно — понизьте её уровень; освоится — верните. Звёзды и монеты одинаковы на любом уровне.</p>
+    <div class="lv-legend">${[1, 2, 3, 4, 0].map(v => `<div><b class="lvb on lv${v}">${Level.SHORT[v]}</b> <b>${Level.NAMES[v]}</b> — ${Level.ABOUT[v]}</div>`).join('')}</div>
+    ${hard.length ? `<div class="card lv-hard"><b>⚠️ Похоже, трудно</b><small>Два последних урока — меньше 50 % верно с первой попытки:</small>${hard.map(id => `<div>${LESSONS[id].subject.icon} ${LESSONS[id].title} — уровень «${Level.NAMES[Level.of(id)]}» <button class="btn sm" data-act="lvSet" data-arg="${id}:${Level.of(id) - 1}">Понизить</button></div>`).join('')}</div>` : ''}
+    <div class="tabs p-subtabs">${SUBJECTS.map(s => `<button class="tab ${s === subj ? 'on' : ''}" data-act="pSubj" data-arg="${s.id}"><span>${s.icon} ${s.name}</span></button>`).join('')}</div>
+    ${subj.worlds.map(w => `<div class="p-world"><b>${w.emoji} ${w.name}</b>
+      ${w.lessons.map(l => { const v = Level.of(l), s = S.stats[l.id], stz = S.stars[l.id] || 0;
+        return `<div class="p-lv ${v === 0 ? 'off' : ''}"><span class="nm">${l.icon} ${l.title}${Level.hard(l.id) ? ' ⚠️' : ''}<small>${l.grade} кл · ${'★'.repeat(stz)}${'☆'.repeat(3 - stz)}${s && s.plays ? ` · лучший ${s.best}%, последний ${s.last}%` : ''}</small></span>
+        <span class="lvbs">${[0, 1, 2, 3, 4].map(k => `<button class="lvb lv${k} ${k === v ? 'on' : ''}" data-act="lvSet" data-arg="${l.id}:${k}" title="${Level.NAMES[k]}">${Level.SHORT[k]}</button>`).join('')}</span></div>`; }).join('')}</div>`).join('')}`;
 }
 function pMul() {
   const tried = MUL_FACTS.filter(([a, b]) => S.mul.facts[mulKey(a, b)]);
@@ -2100,6 +2143,8 @@ const ACTIONS = {
   parent: a => openParent(a),
   parentClose: () => { Back.done(); closeParent(); },
   pTab: a => parentPanel(a),
+  pSubj: a => { P_SUBJ = a; parentPanel('topics'); },
+  lvSet: a => { const k = a.lastIndexOf(':'); Level.set(a.slice(0, k), Math.max(0, +a.slice(k + 1))); save(); Sound.play('tap'); parentPanel('topics'); render(); },
   coinGive: () => parentCoins(1),
   coinTake: () => parentCoins(-1),
   preUpgradeSave: () => downloadPreUpgrade(),

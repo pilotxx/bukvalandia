@@ -137,7 +137,10 @@ function gameWord() {
     let order = U.shuffle([...w].map((c, i) => [c, i]));
     if (order.every(([, i], k) => i === k) && w.length > 1) order = order.reverse();
     ov.querySelector('#wTiles').innerHTML = order.map(([c, i]) => `<button class="w-tile" data-c="${c}" data-i="${i}">${c}</button>`).join('');
-    ov.querySelector('#wNote').innerHTML = 'Нажимай буквы по порядку';
+    /* версия 17: слово звучит вслух (раньше ребёнок не знал, какое слово собирать) */
+    const say = Speech.available() && S.settings.tts;
+    ov.querySelector('#wNote').innerHTML = say ? '<button class="btn sm" id="wSay">🔊 Послушать слово</button> Собери его: нажимай буквы по порядку' : `Собери слово «${w}»: нажимай буквы по порядку`;
+    if (say) { ov.querySelector('#wSay').onclick = () => Speech.say(w); setTimeout(() => { if (ov.isConnected) Speech.say(w); }, 350); }
   };
   ov.querySelector('#wTiles').addEventListener('click', ev => {
     const t = ev.target.closest('.w-tile'); if (!t || t.disabled) return;

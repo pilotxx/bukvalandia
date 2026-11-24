@@ -454,6 +454,46 @@ const MATH_WORLDS = [
           return cmpTask(1000, a, `1 кг ○ ${a} г`, `1 кг = 1000 г, а 1000 &gt; ${a}. Значит, <b>1 кг &gt; ${a} г</b>.`, `1 кг и ${a} г`);
         },
       },
+      {
+        /* версия 17: деньги — монеты 1, 2, 5, 10 р., сдача, рубли и копейки. «Кошелёк ровно на N» — верный ровно один. */
+        id: 'm_money', title: 'Деньги', icon: '🪙', grade: 2, ramp: true, bank: RAMP,
+        rule: 'Монеты: <b>1, 2, 5, 10 рублей</b>. Считай сначала крупные монеты, потом мелкие.<br><b>Сдача</b> = сколько дали − сколько стоит.<br><b>1 р. = 100 к.</b>',
+        make(d0) {
+          const d = lvD(d0);
+          const coins = n => { const out = []; let r = n; for (const c of [10, 5, 2, 1]) while (r >= c && out.length < 9) { out.push(c); r -= c; } return r ? null : out; };
+          const draw = list => `<div class="coins">${list.map(c => `<span class="coin c${c}">${c}<small>р.</small></span>`).join('')}</div>`;
+          if (d === 1) {
+            let list; do { list = Array.from({ length: mr(3, 5) }, () => U.rnd([1, 2, 5, 10])); } while (list.reduce((a, b) => a + b, 0) > 40);
+            list.sort((a, b) => b - a);
+            const s = list.reduce((a, b) => a + b, 0);
+            return inTask('Сколько рублей в кошельке?', draw(list), s, { explain: `${list.join(' + ')} = <b>${s}</b> р.`, hint: 'Сначала сложи крупные монеты, потом мелкие.', label: 'монеты ' + list.join('+') });
+          }
+          if (d === 2) {
+            if (Math.random() < 0.5) {
+              const price = mr(12, 48), pay = price < 20 ? 20 : price < 50 ? 50 : 100, what = U.rnd(['🧃 сок', '🍦 мороженое', '📒 тетрадь', '🎈 шарик', '🍪 печенье']);
+              return inTask('Сколько сдачи?', `<div class="story">${what} стоит ${price} р. Дали ${pay} р. Какую сдачу получат (в рублях)?</div>`, pay - price,
+                { explain: `Сдача: ${pay} − ${price} = <b>${pay - price}</b> р.`, hint: 'Из того, что дали, вычти цену.', label: `сдача ${pay}-${price}` });
+            }
+            let list; do { list = Array.from({ length: mr(3, 5) }, () => U.rnd([1, 2, 5, 10])); } while (list.reduce((a, b) => a + b, 0) > 35);
+            list.sort((a, b) => b - a);
+            const s = list.reduce((a, b) => a + b, 0), price = Math.max(1, s + U.rnd([-3, -2, -1, 1, 2, 3])), ok = s >= price;
+            return T.choice(`Игрушка стоит <b>${price} р.</b> Хватит ли денег?`, [opt('yes', '✅ Хватит'), opt('no', '❌ Не хватит')], ok ? 'yes' : 'no',
+              { keepOrder: true, show: draw(list), explain: `В кошельке ${list.join(' + ')} = ${s} р. ${ok ? `${s} ≥ ${price} — <b>хватит</b>.` : `${s} < ${price} — <b>не хватит</b>, нужно ещё ${price - s} р.`}`, hint: 'Сосчитай монеты и сравни с ценой.', label: `хватит ${s}/${price}` });
+          }
+          if (Math.random() < 0.5) {
+            const r = mr(1, 9), k = U.rnd([0, 10, 20, 30, 50, 70, 90]);
+            return inTask('Сколько копеек?', eq(`${r} р.${k ? ` ${k} к.` : ''} = [?] к.`), r * 100 + k, { explain: `1 р. = 100 к., значит ${r} р. = ${r * 100} к.${k ? ` и ещё ${k} к.: ${r * 100} + ${k} = <b>${r * 100 + k}</b> к.` : ` — <b>${r * 100}</b> к.`}`, hint: 'В одном рубле 100 копеек.', label: `${r}р${k}к` });
+          }
+          /* три кошелька — ровно в одном нужная сумма */
+          const need = mr(13, 29), right = coins(need);
+          const near = U.shuffle([need - 1, need + 1, need - 2, need + 2, need + 5, need - 5].filter(x => x > 3 && coins(x))).slice(0, 2).map(coins);
+          const all = U.shuffle([right, ...near]);
+          const L3 = ['А', 'Б', 'В'];
+          return T.choice(`Нужно заплатить ровно <b>${need} р.</b> В каком кошельке столько?`, L3.map(x => opt(x)), L3[all.indexOf(right)],
+            { keepOrder: true, show: all.map((l, i) => `<div class="wallet"><b>${L3[i]}</b>${draw(l)}</div>`).join(''), label: `кошелёк ${need}`,
+              explain: `Нужно ${need} р.: ${right.join(' + ')} = <b>${need}</b>.`, hint: 'Сосчитай деньги в каждом кошельке.' });
+        },
+      },
     ],
   },
 
@@ -503,6 +543,39 @@ const MATH_WORLDS = [
           const x = mr(3, 9), y = mr(2, 9);
           return inTask('Реши задачу', `<div class="story">Площадь прямоугольника — ${x * y} кв. см, длина — ${x} см. Найди ширину (в см).</div>`, y,
             { explain: `S = длина · ширина, значит ширина = ${x * y} : ${x} = <b>${y}</b> см.`, hint: 'Площадь раздели на длину.', label: `ширина из S ${x * y}` });
+        },
+      },
+      {
+        /* версия 17: прямой угол (на клетках — без двусмысленности), длина ломаной (звенья подписаны). */
+        id: 'm_angle', title: 'Углы и ломаная', icon: '📐', grade: 2, ramp: true, bank: RAMP,
+        rule: '<b>Прямой угол</b> — как уголок листа бумаги; проверяют угольником. Остальные углы — <b>не прямые</b>.<br><b>Длина ломаной</b> — сумма длин всех её звеньев.',
+        make(d0) {
+          const d = lvD(d0);
+          const S0 = 22, grid = (w, h) => { let g = ''; for (let i = 0; i <= w; i++) g += `<line x1="${i * S0}" y1="0" x2="${i * S0}" y2="${h * S0}" stroke="#C9BFF2" stroke-width="1"/>`; for (let j = 0; j <= h; j++) g += `<line x1="0" y1="${j * S0}" x2="${w * S0}" y2="${j * S0}" stroke="#C9BFF2" stroke-width="1"/>`; return g; };
+          if (d === 1) {
+            /* вершина в клетке, стороны по клеткам: прямой (оси) или нет (45°, острый, тупой) */
+            const right = Math.random() < 0.5;
+            const dirs = right ? U.rnd([[[1, 0], [0, -1]], [[0, -1], [-1, 0]], [[-1, 0], [0, 1]], [[1, 0], [0, 1]]]) : U.rnd([[[1, 0], [1, -1]], [[1, 0], [-1, -1]], [[0, -1], [1, -1]], [[1, 0], [2, -1]], [[-1, 0], [1, -2]]]);
+            const vx = 4, vy = 4, len = 3;
+            const end = ([dx, dy]) => { const k = len / Math.max(Math.abs(dx), Math.abs(dy)); return [(vx + dx * k) * S0, (vy + dy * k) * S0]; };
+            const [a, b] = dirs.map(end);
+            const svg = `<svg class="fig" viewBox="0 0 ${8 * S0} ${8 * S0}">${grid(8, 8)}<polyline points="${a.join(',')} ${vx * S0},${vy * S0} ${b.join(',')}" fill="none" stroke="#E2552F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${vx * S0}" cy="${vy * S0}" r="4" fill="#2B2350"/></svg>`;
+            return T.choice('Этот угол <b>прямой</b>?', [opt('yes', 'Да, прямой'), opt('no', 'Нет, не прямой')], right ? 'yes' : 'no',
+              { keepOrder: true, show: svg, label: 'угол ' + JSON.stringify(dirs), explain: right ? 'Стороны идут по линиям клеток — одна поперёк другой. Это <b>прямой</b> угол, как уголок листа.' : 'Одна сторона идёт наискосок через клетки — угол <b>не прямой</b>.', hint: 'Приложи мысленно уголок листа бумаги: совпадут ли обе стороны?' });
+          }
+          /* ломаная из 3–4 звеньев с подписанными длинами */
+          const n = d === 2 ? 3 : 4, segs = Array.from({ length: n }, () => mr(2, 9)), sum = segs.reduce((a, b) => a + b, 0);
+          const pts = []; let x = 14, y = 90;
+          pts.push([x, y]);
+          segs.forEach((s, i) => { x += 72; y = i % 2 ? 90 : 26; pts.push([x, y]); });
+          const lab = segs.map((s, i) => { const [x1, y1] = pts[i], [x2, y2] = pts[i + 1]; return `<text x="${(x1 + x2) / 2 + 0}" y="${(y1 + y2) / 2 + 5}" font-size="15" font-weight="800" fill="#2B2350" stroke="#fff" stroke-width="5" paint-order="stroke" text-anchor="middle">${s} см</text>`; }).join('');
+          const svg = `<svg class="fig wide" viewBox="0 0 ${x + 30} 112"><polyline points="${pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="#15994A" stroke-width="4" stroke-linejoin="round"/>${pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="#15994A"/>`).join('')}${lab}</svg>`;
+          if (d === 3 && Math.random() < 0.5) {
+            const line = mr(Math.max(3, sum - 12), sum - 2);
+            return inTask(`Отрезок — <b>${line} см</b>. На сколько см ломаная длиннее?`, svg, sum - line,
+              { explain: `Ломаная: ${segs.join(' + ')} = ${sum} см. ${sum} − ${line} = <b>${sum - line}</b> см.`, hint: 'Сначала найди длину ломаной, потом вычти длину отрезка.', label: `ломаная ${segs.join('+')}−${line}` });
+          }
+          return inTask('Найди длину ломаной (в см)', svg, sum, { explain: `${segs.join(' + ')} = <b>${sum}</b> см.`, hint: 'Сложи длины всех звеньев.', label: `ломаная ${segs.join('+')}` });
         },
       },
     ],

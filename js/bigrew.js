@@ -275,7 +275,7 @@ const School = {
   PRIZES: [[10, 'sc_cert'], [40, 'sc_globe'], [90, 'sc_cap']],
   rank(p = S.big.school.pts) { let r = School.RANKS[0]; School.RANKS.forEach(x => { if (p >= x[0]) r = x; }); return r; },
   nextRank(p = S.big.school.pts) { return School.RANKS.find(x => x[0] > p) || null; },
-  topics: () => SUBJ.ru.worlds.flatMap(w => w.lessons).filter(l => (S.stars[l.id] || 0) > 0),
+  topics: () => SUBJ.ru.worlds.flatMap(w => w.lessons).filter(l => (S.stars[l.id] || 0) > 0 && Level.on(l)),
   task(pool, used) {
     for (let k = 0; k < 40; k++) {
       const les = U.rnd(pool);
@@ -538,8 +538,8 @@ const Trip = {
   tasks(i) {
     const s = TRIP[i];
     const out = U.shuffle(s.sits.slice()).slice(0, 3).map(x => ({ t: Trip.sitTask(x), remake: () => Trip.sitTask(x) }));
-    let pool = s.les.filter(id => LESSONS[id] && (S.stars[id] || 0) > 0);
-    if (pool.length < 2) pool = SUBJ.en.worlds.filter(w => !w.g3).flatMap(w => w.lessons).filter(l => (S.stars[l.id] || 0) > 0).map(l => l.id);
+    let pool = s.les.filter(id => LESSONS[id] && (S.stars[id] || 0) > 0 && Level.on(id));
+    if (pool.length < 2) pool = SUBJ.en.worlds.filter(w => !w.g3).flatMap(w => w.lessons).filter(l => (S.stars[l.id] || 0) > 0 && Level.on(l)).map(l => l.id);
     if (!pool.length) pool = s.les.filter(id => LESSONS[id]);
     const labels = new Set(out.map(x => x.t.label));
     for (let k = 0; out.length < 8 && k < 60; k++) {

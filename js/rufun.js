@@ -28,6 +28,9 @@ const RU_MEMO = {
   silent: 'Солнце светит, но буква Л молчит. Проверь: солнышко!',
   double: 'Касса, ванна, суббота — две одинаковые буквы держатся за руки.',
   cognate: 'Родственные слова — одна семья: лес, лесник, лесной!',
+  lexis: 'Синонимы — слова-друзья, антонимы — слова-наоборот: день и ночь!',
+  ladder: 'Одна буква — и кот стал китом! Буквы — волшебники.',
+  polite: 'Волшебные слова: спасибо, пожалуйста, здравствуйте, извините!',
   root: 'Корень — сердце слова. У всех родственников он одинаковый.',
   morph: 'Приставка впереди, корень в серединке, суффикс за ним, а окончание в конце меняется!',
   prefprep: 'Между предлогом и словом можно вставить ещё слово: в большом лесу. А с приставкой так нельзя!',
@@ -72,7 +75,7 @@ const RuFun = {
       if (t.kind === 'choice' && t.word && t.options.every(o => String(o.label).length <= 3)) {
         if (r2 < 0.28) return Object.assign(t, { ui: 'drag', prompt: t.prompt.replace(/^Вставь/, 'Перетащи') });
         if (r2 < 0.5) return RuFun.swipeTask(t);
-        if (r2 < 0.7) return RuFun.findTask(les, i, t) || t;
+        if (r2 < 0.7 && Level.of(les) >= 2) return RuFun.findTask(les, i, t) || t;   // «первые шаги» — без сыщика из 4 слов
         return t;
       }
       if (t.kind === 'choice' && !t.word && t.show && t.options.length >= 2 && t.options.length <= 3 && r2 < 0.6) return RuFun.sortTask(les, i, t) || t;

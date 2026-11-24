@@ -224,10 +224,11 @@ const Boss = {
   prepTask() {
     const e = L.queue[L.pos];
     if (e.shield || (L.pos + 1) % 4 !== 0) return;
-    const ls = L.world.lessons.slice(Math.floor(L.world.lessons.length / 2));
+    const on = Level.lessons(L.world), ls0 = on.slice(Math.floor(on.length / 2)).filter(l => Level.of(l) >= 3);
+    const ls = ls0.length ? ls0 : on;
     let t = null;
-    GEN.boost = 1;
-    for (let k = 0; k < 8 && !t; k++) { const les = U.rnd(ls); t = makeTask(les.id, Math.floor(Math.random() * les.bank.length)); }
+    GEN.boost = ls0.length ? 1 : 0;      // усиленное задание — не из тем, облегчённых взрослым
+    for (let k = 0; k < 8 && !t; k++) { const les = U.rnd(ls); t = makeTask(les.id, U.rnd(Level.bankIdx(les))); }
     GEN.boost = 0;
     if (t) L.queue[L.pos] = { t, shield: true };
   },

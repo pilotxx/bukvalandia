@@ -51,6 +51,8 @@ const vocabLesson = (list, o) => ({ bank: repeatTo(list, 12), make(item) { retur
 
 /* ---------- Словари: [английский, русский, картинка] ---------- */
 const V = {
+  feel: [['happy', 'весёлый', '😊'], ['sad', 'грустный', '😢'], ['angry', 'сердитый', '😠'], ['tired', 'усталый', '😴'], ['hungry', 'голодный', '😋'],
+    ['scared', 'испуганный', '😱'], ['ill', 'больной', '🤒'], ['cold', 'замёрзший', '🥶']],
   farm: [['cat', 'кошка', '🐱'], ['dog', 'собака', '🐶'], ['cow', 'корова', '🐮'], ['pig', 'свинья', '🐷'], ['horse', 'лошадь', '🐴'], ['sheep', 'овца', '🐑'],
     ['duck', 'утка', '🦆'], ['hen', 'курица', '🐔'], ['rabbit', 'кролик', '🐰'], ['mouse', 'мышь', '🐭'], ['fish', 'рыба', '🐟'], ['bird', 'птица', '🐦']],
   wild: [['lion', 'лев', '🦁'], ['tiger', 'тигр', '🐯'], ['monkey', 'обезьяна', '🐵'], ['elephant', 'слон', '🐘'], ['bear', 'медведь', '🐻'], ['fox', 'лиса', '🦊'],
@@ -343,6 +345,7 @@ const EN_WORLDS = [
           return enGap(s, 'Вставь <b>have</b> или <b>has</b>', { small: true, explain: g => `<b>${g.full}</b> — ${g.answer === 'has' ? 'он, она, оно → <b>has got</b>.' : 'я, ты, мы, они → <b>have got</b>.'}` });
         },
       },
+      Object.assign({ id: 'e_feel', title: 'Чувства', icon: '😊', grade: 2, rule: '<i>😊 happy — весёлый, 😢 sad — грустный, 😠 angry — сердитый, 😴 tired — усталый, 😋 hungry — голодный, 😱 scared — испуганный, 🤒 ill — больной, 🥶 cold — замёрзший</i><br><i>I\'m happy! — Я рад!</i>' }, vocabLesson(V.feel)),
     ],
   },
 
@@ -366,7 +369,8 @@ const EN_WORLDS = [
       {
         id: 'e_this', title: 'this / these', icon: '👉', grade: 2,
         rule: '<b>this</b> — этот, эта (один предмет): <i>This is a pen.</i><br><b>these</b> — эти (много предметов): <i>These are pens.</i>',
-        bank: [['pen', 'pens', '🖊️'], ['cat', 'cats', '🐱'], ['book', 'books', '📖'], ['apple', 'apples', '🍎'], ['box', 'boxes', '📦'], ['car', 'cars', '🚗'], ['ball', 'balls', '⚽'], ['bag', 'bags', '🎒']],
+        bank: [['pen', 'pens', '🖊️'], ['cat', 'cats', '🐱'], ['book', 'books', '📖'], ['apple', 'apples', '🍎'], ['box', 'boxes', '📦'], ['car', 'cars', '🚗'], ['ball', 'balls', '⚽'], ['bag', 'bags', '🎒'],
+          ['dog', 'dogs', '🐶'], ['egg', 'eggs', '🥚'], ['star', 'stars', '⭐'], ['flower', 'flowers', '🌸'], ['umbrella', 'umbrellas', '☂️'], ['hat', 'hats', '👒']],
         make([sg, pl, em]) {
           const many = Math.random() < 0.5;
           const v = Math.random() < 0.5, art = /^[aeiou]/.test(sg) ? 'an' : 'a';
